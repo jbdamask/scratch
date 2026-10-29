@@ -335,7 +335,7 @@
                         <option value="2">2:1 (Twitter/LinkedIn)</option>
                         <option value="1.91">1.91:1 (Facebook)</option>
                         <option value="1.78">16:9 (YouTube)</option>
-                        <option value="1.4">1.4:1 (Substack)</option>
+                        <option value="1.905">1.91:1 (Substack)</option>
                         <option value="1">1:1 (Instagram)</option>
                     </select>
                 </div>
@@ -499,6 +499,39 @@
             updateViewportDisplay();
         }
 
+        // Where the image content actually sits inside the 500x400 container,
+        // accounting for object-fit: contain and the zoom transform (scaled about center)
+        function getImageContentRect() {
+            const containerWidth = 500;
+            const containerHeight = 400;
+            const scale = Math.min(containerWidth / currentImage.width, containerHeight / currentImage.height) * currentScale;
+            const width = currentImage.width * scale;
+            const height = currentImage.height * scale;
+            return {
+                x: (containerWidth - width) / 2,
+                y: (containerHeight - height) / 2,
+                width,
+                height
+            };
+        }
+
+        // Keep the viewport over the visible image content (content clipped to the
+        // 500x400 container when zoomed in). If that area is smaller than the viewport
+        // (zoomed far out), keep the content inside the viewport instead.
+        function clampViewport() {
+            const content = getImageContentRect();
+            const left = Math.max(0, content.x);
+            const top = Math.max(0, content.y);
+            const right = Math.min(500, content.x + content.width);
+            const bottom = Math.min(400, content.y + content.height);
+            const minX = Math.min(left, right - viewport.width);
+            const maxX = Math.max(left, right - viewport.width);
+            const minY = Math.min(top, bottom - viewport.height);
+            const maxY = Math.max(top, bottom - viewport.height);
+            viewport.x = Math.max(minX, Math.min(viewport.x, maxX));
+            viewport.y = Math.max(minY, Math.min(viewport.y, maxY));
+        }
+
         function updateViewportDisplay() {
             viewportOverlay.style.left = viewport.x + 'px';
             viewportOverlay.style.top = viewport.y + 'px';
@@ -512,12 +545,7 @@
             const aspectRatio = parseFloat(document.getElementById('aspectRatio').value);
             viewport.height = viewport.width / aspectRatio;
             
-            // Keep viewport centered and within bounds
-            const imageRect = mainImage.getBoundingClientRect();
-            if (viewport.y + viewport.height > imageRect.height) {
-                viewport.y = Math.max(0, imageRect.height - viewport.height);
-            }
-            
+            clampViewport();
             updateViewportDisplay();
             updatePreview();
         }
@@ -533,26 +561,10 @@
         document.addEventListener('mousemove', (e) => {
             if (!viewport.isDragging) return;
             
-            const newX = e.clientX - viewport.startX;
-            const newY = e.clientY - viewport.startY;
+            viewport.x = e.clientX - viewport.startX;
+            viewport.y = e.clientY - viewport.startY;
             
-            // Get actual image bounds as rendered on screen
-            const imageRect = mainImage.getBoundingClientRect();
-            const wrapperRect = document.getElementById('imageWrapper').getBoundingClientRect();
-            
-            // Convert image bounds to wrapper-relative coordinates  
-            const imageLeft = imageRect.left - wrapperRect.left;
-            const imageTop = imageRect.top - wrapperRect.top;
-            const imageRight = imageLeft + imageRect.width;
-            const imageBottom = imageTop + imageRect.height;
-            
-            // Simple constraint: viewport must stay within the actual image area
-            const maxX = imageRight - viewport.width;
-            const maxY = imageBottom - viewport.height;
-            
-            viewport.x = Math.max(imageLeft, Math.min(newX, maxX));
-            viewport.y = Math.max(imageTop, Math.min(newY, maxY));
-            
+            clampViewport();
             updateViewportDisplay();
             updatePreview();
         });
@@ -576,6 +588,8 @@
             currentScale = Math.max(0.3, Math.min(5, newScale));
             
             mainImage.style.transform = `scale(${currentScale})`;
+            clampViewport();
+            updateViewportDisplay();
             updatePreview();
         });
 
@@ -598,9 +612,9 @@
             } else if (aspectRatio === 1.78) {
                 previewTitle.textContent = 'Preview (16:9 YouTube)';
                 dimensionsInfo.textContent = 'Output: 1280×720px';
-            } else if (aspectRatio === 1.4) {
-                previewTitle.textContent = 'Preview (1.4:1 Substack)';
-                dimensionsInfo.textContent = 'Output: 1400×1000px';
+            } else if (aspectRatio === 1.905) {
+                previewTitle.textContent = 'Preview (1.91:1 Substack)';
+                dimensionsInfo.textContent = 'Output: 1200×630px';
             } else if (aspectRatio === 1) {
                 previewTitle.textContent = 'Preview (1:1 Instagram)';
                 dimensionsInfo.textContent = 'Output: 1080×1080px';
@@ -624,10 +638,10 @@
                 // 16:9 YouTube
                 outputWidth = 1280;
                 outputHeight = 720;
-            } else if (aspectRatio === 1.4) {
-                // 1.4:1 Substack
-                outputWidth = 1400;
-                outputHeight = 1000;
+            } else if (aspectRatio === 1.905) {
+                // 1.91:1 Substack social preview
+                outputWidth = 1200;
+                outputHeight = 630;
             } else if (aspectRatio === 1) {
                 // 1:1 Instagram
                 outputWidth = 1080;
@@ -638,22 +652,12 @@
                 outputHeight = Math.round(1200 / aspectRatio);
             }
 
-            // Calculate how the source image is displayed within the 500x400 container
-            const containerWidth = 500;
-            const containerHeight = 400;
-            
-            // Calculate scale factor (object-fit: contain behavior)
-            const scaleX = containerWidth / currentImage.width;
-            const scaleY = containerHeight / currentImage.height;
-            const scale = Math.min(scaleX, scaleY) * currentScale;
-            
-            // Calculate displayed image dimensions
-            const displayedWidth = currentImage.width * scale;
-            const displayedHeight = currentImage.height * scale;
-            
-            // Calculate offset to center the image in container
-            const offsetX = (containerWidth - displayedWidth) / 2;
-            const offsetY = (containerHeight - displayedHeight) / 2;
+            // How the source image is displayed within the 500x400 container
+            const content = getImageContentRect();
+            const displayedWidth = content.width;
+            const displayedHeight = content.height;
+            const offsetX = content.x;
+            const offsetY = content.y;
             
             // Viewport position relative to displayed image content
             const relativeX = (viewport.x - offsetX) / displayedWidth;
@@ -713,7 +717,7 @@
                     filename = 'facebook-card.jpg';
                 } else if (aspectRatio === 1.78) {
                     filename = 'youtube-thumbnail.jpg';
-                } else if (aspectRatio === 1.4) {
+                } else if (aspectRatio === 1.905) {
                     filename = 'substack-card.jpg';
                 } else if (aspectRatio === 1) {
                     filename = 'instagram-card.jpg';
@@ -727,6 +731,8 @@
             if (!currentImage) return;
             currentScale = Math.min(currentScale * 1.1, 5);
             mainImage.style.transform = `scale(${currentScale})`;
+            clampViewport();
+            updateViewportDisplay();
             updatePreview();
         }
 
@@ -734,6 +740,8 @@
             if (!currentImage) return;
             currentScale = Math.max(currentScale * 0.9, 0.3);
             mainImage.style.transform = `scale(${currentScale})`;
+            clampViewport();
+            updateViewportDisplay();
             updatePreview();
         }
 
@@ -741,6 +749,8 @@
             if (!currentImage) return;
             currentScale = 1;
             mainImage.style.transform = `scale(${currentScale})`;
+            clampViewport();
+            updateViewportDisplay();
             updatePreview();
         }
 

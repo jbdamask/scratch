@@ -14,7 +14,7 @@ A recreation of [Simon Willison's social-media-cropper.html tool](https://github
 - **Platform-Specific Aspect Ratios**:
   - 2:1 (Twitter/LinkedIn) → 1200×600px output
   - 1.91:1 (Facebook) → 1200×628px output  
-  - 1.4:1 (Substack) → 1400×1000px output
+  - 1.91:1 (Substack social preview) → 1200×630px output
   - 1:1 (Instagram) → 1080×1080px output
 
 ### Zoom Controls
